@@ -7,10 +7,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 import javax.annotation.PostConstruct;
-import javax.net.ssl.KeyManager;
-import javax.net.ssl.SSLContext;
-import javax.net.ssl.SSLSocket;
-import javax.net.ssl.TrustManager;
+import javax.net.ssl.*;
 import java.security.NoSuchAlgorithmException;
 import java.util.Arrays;
 
@@ -21,18 +18,8 @@ public class SSLContextConfig {
     private final TrustManager[] trustManagers;
     private final KeyManager[] keyManagers;
 
-    @Bean("TLS")
-    public SSLContext getSSLContext() {
-        return getInstance(false);
-    }
-
-    @Bean("mTLS")
-    public SSLContext getMutualSSLContext() {
-        return getInstance(true);
-    }
-
     @SneakyThrows
-    public SSLContext getInstance(boolean mTLS) {
+    private SSLContext getInstance(boolean mTLS) {
         SSLContext context;
         try {
             log.info("Trying to get an instance of GOST TLS Provider (sspiSSL.jar) with GostTLSv1.3 support");
@@ -53,16 +40,12 @@ public class SSLContextConfig {
         return context;
     }
 
-    public TrustManager getTrustmanager() {
-        return trustManagers[0];
-    }
-
     @PostConstruct
     @SneakyThrows
     public void init() {
         SSLContext context = getInstance(false);
         try (
-                SSLSocket socket = (SSLSocket) getInstance(false)
+                SSLSocket socket = (SSLSocket) context
                         .getSocketFactory()
                         .createSocket()
         ) {
@@ -71,5 +54,15 @@ public class SSLContextConfig {
             log.info("TLS: enabled protocols = {}", Arrays.toString(socket.getEnabledProtocols()));
             log.info("TLS: supported cipher suites = {}", Arrays.toString(socket.getSupportedCipherSuites()));
         }
+    }
+
+    @Bean
+    public SSLContext oneWaySslContext() {
+        return getInstance(false);
+    }
+
+    @Bean
+    public SSLContext mutualSSLContext() {
+        return getInstance(true);
     }
 }

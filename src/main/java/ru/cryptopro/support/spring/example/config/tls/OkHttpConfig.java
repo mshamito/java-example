@@ -1,16 +1,11 @@
-package ru.cryptopro.support.spring.example.config;
+package ru.cryptopro.support.spring.example.config.tls;
 
 import lombok.RequiredArgsConstructor;
-
 import okhttp3.ConnectionPool;
 import okhttp3.ConnectionSpec;
 import okhttp3.OkHttpClient;
-
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import ru.cryptopro.support.spring.example.config.tls.SSLContextConfig;
-import ru.cryptopro.support.spring.example.config.tls.TlsConfig;
 
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLSocketFactory;
@@ -22,7 +17,6 @@ import java.util.concurrent.TimeUnit;
 @RequiredArgsConstructor
 public class OkHttpConfig {
 
-    private final SSLContextConfig contextConfig;
     private final TlsConfig tlsConfig;
 
     private ConnectionSpec connectionSpec() {
@@ -32,13 +26,13 @@ public class OkHttpConfig {
                 .build();
     }
 
-    private OkHttpClient buildClient(SSLContext sslContext) throws Exception {
+    private OkHttpClient buildClient(SSLContext sslContext, X509TrustManager x509TrustManager) {
         SSLSocketFactory socketFactory = sslContext.getSocketFactory();
 
         return new OkHttpClient.Builder()
                 .sslSocketFactory(
                         socketFactory,
-                        (X509TrustManager) contextConfig.getTrustmanager()
+                        x509TrustManager
                 )
                 .connectionSpecs(Collections.singletonList(connectionSpec()))
                 .connectionPool(new ConnectionPool(50, 5, TimeUnit.MINUTES))
@@ -50,16 +44,12 @@ public class OkHttpConfig {
     }
 
     @Bean
-    public OkHttpClient tlsOkHttpClient(
-            @Qualifier("TLS") SSLContext sslContext
-    ) throws Exception {
-        return buildClient(sslContext);
+    public OkHttpClient tlsOkHttpClient(SSLContext oneWaySslContext, X509TrustManager x509TrustManager) {
+        return buildClient(oneWaySslContext, x509TrustManager);
     }
 
     @Bean
-    public OkHttpClient mutualTlsOkHttpClient(
-            @Qualifier("mTLS") SSLContext sslContext
-    ) throws Exception {
-        return buildClient(sslContext);
+    public OkHttpClient mutualTlsOkHttpClient(SSLContext mutualSSLContext, X509TrustManager x509TrustManager) {
+        return buildClient(mutualSSLContext, x509TrustManager);
     }
 }
