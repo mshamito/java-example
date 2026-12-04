@@ -3,10 +3,10 @@ package ru.cryptopro.support.spring.example.service;
 import lombok.RequiredArgsConstructor;
 import lombok.SneakyThrows;
 import lombok.extern.log4j.Log4j2;
+import okhttp3.Handshake;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.Response;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import ru.cryptopro.support.spring.example.exception.CryptographicException;
 import ru.cryptopro.support.spring.example.model.ParsedCertificateInfo;
@@ -48,7 +48,7 @@ public class ClientTlsService {
             result.setStatus(response.code() + " " + response.message());
             result.setHeaders(response.headers().toMultimap());
 
-            var handshake = response.handshake();
+            Handshake handshake = response.handshake();
 
             if (Objects.nonNull(handshake)) {
                 result.setCipherSuites(handshake.cipherSuite().javaName());
