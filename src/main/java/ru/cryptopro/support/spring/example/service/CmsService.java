@@ -61,25 +61,15 @@ public class CmsService {
 
         StreamWrapper enveloped = streamWrapperConfig.getStreamWrapperInstance();
         try (
-                InputStream inputStream = data
+                InputStream inputStream = data;
+                OutputStream stream = encodeToB64 ?
+                        EncodingHelper.encodeStream(enveloped.getOutputStream()) :
+                        enveloped.getOutputStream()
         ) {
-            // DER output
-            if (!encodeToB64) {
-                envelopedSignature.open(enveloped.getOutputStream());
-                StreamUpdateHelper.streamUpdateEnvelopedSignature(inputStream, envelopedSignature);
-                envelopedSignature.close();
-                return enveloped;
-            }
-
-            // base64 output
-            try (
-                    OutputStream wrapped = EncodingHelper.encodeStream(enveloped.getOutputStream())
-            ) {
-                envelopedSignature.open(wrapped);
-                StreamUpdateHelper.streamUpdateEnvelopedSignature(inputStream, envelopedSignature);
-                envelopedSignature.close();
-                return enveloped;
-            }
+            envelopedSignature.open(stream);
+            StreamUpdateHelper.streamUpdateEnvelopedSignature(inputStream, envelopedSignature);
+            envelopedSignature.close();
+            return enveloped;
         }
     }
 
@@ -133,25 +123,15 @@ public class CmsService {
 
         boolean encodeToB64 = params.isEncodeToB64();
         try (
-                InputStream inputStream = data
+                InputStream inputStream = data;
+                OutputStream stream = encodeToB64 ?
+                        EncodingHelper.encodeStream(signature.getOutputStream()) :
+                        signature.getOutputStream()
         ) {
-            // DER output
-            if (!encodeToB64) {
-                cAdESSignature.open(signature.getOutputStream());
-                StreamUpdateHelper.streamUpdateCAdESSignature(inputStream, cAdESSignature);
-                cAdESSignature.close();
-                return signature;
-            }
-
-            // base64 output
-            try (
-                    OutputStream wrapped = EncodingHelper.encodeStream(signature.getOutputStream())
-            ) {
-                cAdESSignature.open(wrapped);
-                StreamUpdateHelper.streamUpdateCAdESSignature(inputStream, cAdESSignature);
-                cAdESSignature.close();
-                return signature;
-            }
+            cAdESSignature.open(stream);
+            StreamUpdateHelper.streamUpdateCAdESSignature(inputStream, cAdESSignature);
+            cAdESSignature.close();
+            return signature;
         }
     }
 
@@ -209,9 +189,9 @@ public class CmsService {
             SignerInformationStore signerInfoStore = new SignerInformationStore(signerInfos);
             StreamWrapper streamWrapper = streamWrapperConfig.getStreamWrapperInstance();
             try (
-            OutputStream outputStream = parameter.isEncodeToB64() ?
-                    EncodingHelper.encodeStream(streamWrapper.getOutputStream()) :
-                    streamWrapper.getOutputStream()
+                    OutputStream outputStream = parameter.isEncodeToB64() ?
+                            EncodingHelper.encodeStream(streamWrapper.getOutputStream()) :
+                            streamWrapper.getOutputStream()
             ) {
                 CAdESSignature.replaceSigners(tryToGuessSecond, signerInfoStore, outputStream);
             }
