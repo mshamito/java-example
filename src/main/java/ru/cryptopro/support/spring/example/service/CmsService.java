@@ -3,26 +3,32 @@ package ru.cryptopro.support.spring.example.service;
 import lombok.RequiredArgsConstructor;
 import org.apache.logging.log4j.util.Strings;
 import org.bouncycastle.cert.X509CertificateHolder;
+import org.bouncycastle.cms.SignerInformation;
+import org.bouncycastle.cms.SignerInformationStore;
 import org.bouncycastle.util.CollectionStore;
 import org.springframework.stereotype.Service;
+import ru.CryptoPro.AdES.AdESConfig;
 import ru.CryptoPro.AdES.Options;
+import ru.CryptoPro.AdES.exception.AdESException;
 import ru.CryptoPro.CAdES.*;
 import ru.CryptoPro.CAdES.exception.CAdESException;
 import ru.CryptoPro.CAdES.exception.EnvelopedException;
 import ru.CryptoPro.CAdES.exception.EnvelopedInvalidRecipientException;
 import ru.CryptoPro.JCP.tools.AlgorithmUtility;
-import ru.cryptopro.support.spring.example.config.pki.StoreConfig;
 import ru.cryptopro.support.spring.example.config.StreamWrapperConfig;
+import ru.cryptopro.support.spring.example.config.pki.StoreConfig;
+import ru.cryptopro.support.spring.example.exception.CryptographicException;
 import ru.cryptopro.support.spring.example.model.ParsedCertificateInfo;
+import ru.cryptopro.support.spring.example.model.cades.CAdESSignatureEnhanceParameter;
 import ru.cryptopro.support.spring.example.model.cades.CAdESSignatureParameter;
 import ru.cryptopro.support.spring.example.model.cades.CAdESSignatureVerifyRequest;
 import ru.cryptopro.support.spring.example.model.cades.CAdESSignatureVerifyResult;
-import ru.cryptopro.support.spring.example.exception.CryptographicException;
 import ru.cryptopro.support.spring.example.utils.cades.CAdESTypeHelper;
 import ru.cryptopro.support.spring.example.utils.io.EncodingHelper;
 import ru.cryptopro.support.spring.example.utils.io.StreamUpdateHelper;
 import ru.cryptopro.support.spring.example.utils.io.StreamWrapper;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -31,6 +37,7 @@ import java.security.cert.CertificateEncodingException;
 import java.security.cert.X509CRL;
 import java.security.cert.X509Certificate;
 import java.util.*;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -170,5 +177,45 @@ public class CmsService {
             }
         }
         return results;
+    }
+
+    public StreamWrapper enhance(byte[] sign, CAdESSignatureEnhanceParameter parameter) throws AdESException, IOException {
+        try (
+                InputStream tryToGuess = EncodingHelper.decodeDerOrB64Stream(new ByteArrayInputStream(sign));
+                InputStream tryToGuessSecond = EncodingHelper.decodeDerOrB64Stream(new ByteArrayInputStream(sign))
+        ) {
+            CAdESSignature signature = new CAdESSignature(tryToGuess, null, null);
+            CAdESSigner[] signers = signature.getCAdESSignerInfos();
+            String provider = AdESConfig.getDefaultDigestSignatureProvider();
+            int signatureType = CAdESTypeHelper.mapValue(parameter.getType());
+            List<SignerInformation> signerInfos = Arrays.stream(signers).parallel().map(
+                            (signer) -> {
+                                // disable validation works only for bes -> t scenario.
+                                signer.setOptions(new Options().disableCertificateValidation());
+                                try {
+                                    signer.enhance(
+                                            provider,
+                                            signer.getSignerInfo().toASN1Structure().getDigestAlgorithm().getAlgorithm().getId(),
+                                            Collections.emptyList(),
+                                            parameter.getTsp(),
+                                            signatureType
+                                    );
+                                } catch (CAdESException e) {
+                                    throw new RuntimeException(e);
+                                }
+                                return signer.getSignerInfo();
+                            })
+                    .collect(Collectors.toList());
+            SignerInformationStore signerInfoStore = new SignerInformationStore(signerInfos);
+            StreamWrapper streamWrapper = streamWrapperConfig.getStreamWrapperInstance();
+            try (
+            OutputStream outputStream = parameter.isEncodeToB64() ?
+                    EncodingHelper.encodeStream(streamWrapper.getOutputStream()) :
+                    streamWrapper.getOutputStream()
+            ) {
+                CAdESSignature.replaceSigners(tryToGuessSecond, signerInfoStore, outputStream);
+            }
+            return streamWrapper;
+        }
     }
 }

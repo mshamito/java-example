@@ -10,19 +10,21 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
+import ru.CryptoPro.AdES.exception.AdESException;
 import ru.CryptoPro.CAdES.EncryptionKeyAlgorithm;
 import ru.CryptoPro.CAdES.exception.CAdESException;
 import ru.CryptoPro.CAdES.exception.EnvelopedException;
 import ru.CryptoPro.CAdES.exception.EnvelopedInvalidRecipientException;
+import ru.cryptopro.support.spring.example.exception.CryptographicException;
+import ru.cryptopro.support.spring.example.exception.ProvidedDataException;
+import ru.cryptopro.support.spring.example.model.cades.CAdESSignatureEnhanceParameter;
 import ru.cryptopro.support.spring.example.model.cades.CAdESSignatureParameter;
 import ru.cryptopro.support.spring.example.model.cades.CAdESSignatureVerifyRequest;
 import ru.cryptopro.support.spring.example.model.cades.CAdESSignatureVerifyResult;
-import ru.cryptopro.support.spring.example.exception.CryptographicException;
-import ru.cryptopro.support.spring.example.exception.ProvidedDataException;
 import ru.cryptopro.support.spring.example.service.CmsService;
 import ru.cryptopro.support.spring.example.utils.certificate.CastX509Helper;
-import ru.cryptopro.support.spring.example.utils.misc.HeadersHelper;
 import ru.cryptopro.support.spring.example.utils.io.StreamWrapper;
+import ru.cryptopro.support.spring.example.utils.misc.HeadersHelper;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -137,6 +139,31 @@ public class CAdESSignatureController {
         try {
             return cmsService.verify(new CAdESSignatureVerifyRequest(sign, data));
         } catch (CAdESException | IOException e) {
+            throw new CryptographicException(e.getMessage());
+        }
+    }
+
+    @PostMapping("/enhance")
+    public ResponseEntity<StreamingResponseBody> enhance(
+            @RequestParam MultipartFile sign,
+            @RequestParam(required = false) @Schema(defaultValue = "http://testca2012.cryptopro.ru/tsp/tsp.srf") String tsp,
+            @RequestParam(required = false) @Schema(defaultValue = "t", description = "t, xlt1, a") String type,
+            @RequestParam(required = false, defaultValue = "false") @Schema(defaultValue = "false", type = "boolean") boolean encodeToB64
+    ) {
+        CAdESSignatureEnhanceParameter parameter = CAdESSignatureEnhanceParameter.builder()
+                .type(type)
+                .tsp(tsp)
+                .encodeToB64(encodeToB64)
+                .build();
+
+        HttpHeaders headers = HeadersHelper.prepareHeaders(sign.getOriginalFilename(), "");
+        MediaType mediaType = encodeToB64 ? MediaType.TEXT_PLAIN : MediaType.APPLICATION_OCTET_STREAM;
+
+        try {
+            StreamWrapper signature = cmsService.enhance(sign.getBytes(), parameter);
+            StreamingResponseBody response = signature::writeTo;
+            return ResponseEntity.ok().headers(headers).contentType(mediaType).body(response);
+        } catch (AdESException | IOException e) {
             throw new CryptographicException(e.getMessage());
         }
     }
